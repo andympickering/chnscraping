@@ -149,6 +149,41 @@ class ScrapePendingTests(unittest.TestCase):
             self.assertEqual(main(source), 1)
         supabase_factory.assert_not_called()
 
+    @patch("scraper.scrape_pending.process_discoveries", return_value=ProcessStats())
+    @patch("scraper.scrape_pending.SupabaseRest")
+    def test_manual_records_use_their_source_adapter_without_sitemap_selection(
+        self, supabase_factory, process_records
+    ):
+        supabase = MagicMock()
+        supabase.request.return_value = [{"id": "crawl-job-id"}]
+        supabase_factory.return_value = supabase
+        records = [{
+            "id": "record",
+            "discovered_url": "https://news.gmw.cn/article.html",
+            "discovery_method": "search",
+        }]
+
+        self.assertEqual(main("gmw", records), 0)
+        supabase.find_pending_records.assert_not_called()
+        self.assertEqual(process_records.call_args.args[1], records)
+        self.assertEqual(process_records.call_args.args[2].source_id, "gmw")
+        self.assertEqual(process_records.call_args.kwargs["source"], "gmw")
+        self.assertIsNone(process_records.call_args.kwargs["alternate_url_for"])
+
+    @patch("scraper.scrape_pending.process_discoveries", return_value=ProcessStats())
+    @patch("scraper.scrape_pending.SupabaseRest")
+    def test_time_limited_unfinished_batch_is_marked_partial(
+        self, supabase_factory, _process_records
+    ):
+        supabase = MagicMock()
+        supabase.request.return_value = [{"id": "crawl-job-id"}]
+        supabase_factory.return_value = supabase
+
+        self.assertEqual(main("people", [{"id": "record"}], deadline=0), 0)
+        self.assertEqual(
+            supabase.request.call_args.kwargs["payload"]["status"], "partial"
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

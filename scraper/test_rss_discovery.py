@@ -61,6 +61,16 @@ class RssDiscoveryTests(unittest.TestCase):
             "https://www.bjnews.com.cn/detail/123.html",
         )
 
+    def test_stop_callback_leaves_remaining_records_untouched(self):
+        supabase = MagicMock()
+
+        process_discoveries(
+            supabase, [self.record], self.adapter, should_stop=lambda: True
+        )
+
+        supabase.request.assert_not_called()
+        self.adapter._parse_article.assert_not_called()
+
     @patch("scraper.rss_discovery.read_robots_policy")
     @patch("scraper.rss_discovery.wait_for_crawl_delay")
     def test_saves_new_article_and_marks_discovery_processed(self, _wait, read_robots):

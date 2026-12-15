@@ -1,12 +1,18 @@
 """Extract articles from pending publisher discoveries."""
 import argparse
 import sys
+import time
 
 from dotenv import load_dotenv
 from pathlib import Path
 
 from .adapters.bjnews import BjnewsAdapter
+from .adapters.caixin import CaixinAdapter
+from .adapters.cankaoxiaoxi import CankaoxiaoxiAdapter
+from .adapters.gmw import GmwAdapter
 from .adapters.people import PeopleAdapter
+from .adapters.sina import SinaAdapter
+from .adapters.xinhua import XinhuaAdapter
 from .rss_discovery import (
     ARTICLE_USER_AGENT,
     BJNEWS_ARTICLE_USER_AGENT,
@@ -24,21 +30,34 @@ SOURCE_ADAPTERS = {
     "people": (PeopleAdapter, ARTICLE_USER_AGENT, alternate_people_domain_url),
     "bjnews": (BjnewsAdapter, BJNEWS_ARTICLE_USER_AGENT, None),
 }
+MANUAL_SOURCE_ADAPTERS = {
+    **SOURCE_ADAPTERS,
+    "caixin": (CaixinAdapter, ARTICLE_USER_AGENT, None),
+    "cankaoxiaoxi": (CankaoxiaoxiAdapter, CankaoxiaoxiAdapter.USER_AGENT, None),
+    "gmw": (GmwAdapter, GmwAdapter.USER_AGENT, None),
+    "sina": (SinaAdapter, ARTICLE_USER_AGENT, None),
+    "xinhua": (XinhuaAdapter, XinhuaAdapter.USER_AGENT, None),
+}
 
 load_dotenv(Path(__file__).resolve().parents[1] / ".env", override=True)
 
 
-def main(source: str = "people") -> int:
+def main(
+    source: str = "people", records: list[dict] | None = None,
+    deadline: float | None = None,
+) -> int:
     job = None
     supabase = None
     try:
         try:
-            adapter_type, user_agent, alternate_url_for = SOURCE_ADAPTERS[source]
+            adapters = SOURCE_ADAPTERS if records is None else MANUAL_SOURCE_ADAPTERS
+            adapter_type, user_agent, alternate_url_for = adapters[source]
         except KeyError as error:
             raise ValueError(f"Unsupported extraction source: {source}") from error
 
         supabase = SupabaseRest()
-        records = supabase.find_pending_records(MAX_RECORDS, source, "sitemap")
+        if records is None:
+            records = supabase.find_pending_records(MAX_RECORDS, source, "sitemap")
         if not records:
             print(f"No eligible {source} discoveries to process.")
             return 0
@@ -90,7 +109,8 @@ def main(source: str = "people") -> int:
                 f"{stats.failed} failed, {stats.restricted} restricted."
             )
 
-        adapter = adapter_type(delay_seconds=0, user_agent=user_agent)
+        adapter = adapter_type(delay_seconds=0)
+        adapter.session.headers["User-Agent"] = user_agent
         try:
             stats = process_discoveries(
                 supabase,
@@ -100,6 +120,10 @@ def main(source: str = "people") -> int:
                 source=source,
                 user_agent=user_agent,
                 alternate_url_for=alternate_url_for,
+                should_stop=(
+                    (lambda: time.monotonic() >= deadline)
+                    if deadline is not None else None
+                ),
             )
         finally:
             adapter.session.close()
@@ -108,7 +132,10 @@ def main(source: str = "people") -> int:
             JOBS_TABLE,
             params={"id": f"eq.{job}"},
             payload={
-                "status": "completed",
+                "status": (
+                    "partial" if deadline is not None and processed_count < len(records)
+                    else "completed"
+                ),
                 "extracted_count": stats.extracted,
                 "duplicate_count": stats.duplicates,
                 "failed_count": stats.failed,
@@ -120,7 +147,7 @@ def main(source: str = "people") -> int:
             prefer="return=minimal",
         )
         print(
-            f"Manual scrape completed: {len(records)} records, "
+            f"Manual scrape completed: {processed_count}/{len(records)} records, "
             f"{stats.extracted} extracted, {stats.duplicates} duplicates, "
             f"{stats.failed} failed, {stats.restricted} restricted."
         )

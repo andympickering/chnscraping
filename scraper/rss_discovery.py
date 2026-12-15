@@ -15,9 +15,11 @@ from pathlib import Path
 
 from .adapters.base import Article
 from .adapters.bjnews import BjnewsAdapter
+from .adapters.caixin import CaixinAdapter
 from .adapters.cankaoxiaoxi import CankaoxiaoxiAdapter
 from .adapters.gmw import GmwAdapter
 from .adapters.people import PeopleAdapter
+from .adapters.sina import SinaAdapter
 from .adapters.xinhua import XinhuaAdapter
 
 
@@ -322,8 +324,10 @@ def process_discoveries(
     adapter: (
         PeopleAdapter
         | BjnewsAdapter
+        | CaixinAdapter
         | GmwAdapter
         | CankaoxiaoxiAdapter
+        | SinaAdapter
         | XinhuaAdapter
     ),
     robots_session: requests.Session | None = None,
@@ -331,6 +335,7 @@ def process_discoveries(
     source: str = SOURCE,
     user_agent: str = ARTICLE_USER_AGENT,
     alternate_url_for: Callable[[str], str | None] | None = alternate_people_domain_url,
+    should_stop: Callable[[], bool] | None = None,
 ) -> ProcessStats:
     stats = ProcessStats()
     policies: dict[str, tuple[RobotFileParser | GmwRobotsPolicy, float]] = {}
@@ -340,6 +345,8 @@ def process_discoveries(
 
     try:
         for record in records:
+            if should_stop is not None and should_stop():
+                break
             record_id = record["id"]
             article_url = record["discovered_url"]
 

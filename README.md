@@ -26,6 +26,17 @@ python -m scraper.sitemap_discovery --source bjnews
 python -m scraper.scrape_pending --source bjnews
 ```
 
+For a manual batch across discovery methods and sources, run **Clear pending
+articles** from GitHub Actions, or run `python -m scraper.clear_pending` locally.
+It selects up to 2,000 pending records oldest first and uses the available
+source adapters; unsupported sources are reported and left pending. It does
+not retry failed records. Avoid running it alongside scheduled extraction,
+which can select the same records. Publisher crawl delays and the GitHub
+Actions six-hour job limit may prevent a run from finishing the entire batch.
+The batch stops starting new records after 5.5 hours; run it again to continue.
+If a run is forcibly interrupted during extraction, its current record may
+remain `processing` and will not be selected by this pending-only batch.
+
 ## Discovery scheduling
 
 Supabase Cron evaluates the dispatch daily at 16:03 UTC and dispatches
