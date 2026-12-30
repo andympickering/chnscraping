@@ -7,6 +7,8 @@ sources. Their sitemap discoveries are followed by extraction of pending
 sitemap records. Other discovery workflows and email alerts are disabled;
 existing archive articles and alert subscriptions are retained. The archive
 still uses authentication emails for invitations and password recovery.
+People's Daily discovery supports its `urlmapIndex` article lists as well as
+standard sitemap indexes and URL sets.
 
 Archive search uses a relevance ranking calculated at search
 time, including for previously scraped articles. For each search term, the body

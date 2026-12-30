@@ -115,6 +115,9 @@ def parse_sitemap_xml(content: bytes) -> tuple[str, list[str]]:
     elif root_name == "urlset":
         entry_name = "url"
         document_type = "urlset"
+    elif root_name == "urlmapindex":
+        entry_name = "urlmap"
+        document_type = "urlset"
     else:
         raise ValueError(f"Unsupported sitemap root element: {root_name}")
 

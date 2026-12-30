@@ -37,6 +37,19 @@ class SitemapDiscoveryTests(unittest.TestCase):
             ("urlset", ["https://www.people.com.cn/article.html"]),
         )
 
+    def test_parse_people_urlmap_index_as_article_urls(self):
+        xml = b"""<?xml version="1.0"?>
+        <urlmapIndex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+          <urlmap><loc>http://politics.people.com.cn/n1/article.html</loc>
+            <lastmod>2026-12-30</lastmod></urlmap>
+          <urlmap><loc> </loc></urlmap>
+          <sitemap><loc>https://www.people.cn/ignored.xml</loc></sitemap>
+        </urlmapIndex>"""
+        self.assertEqual(
+            parse_sitemap_xml(xml),
+            ("urlset", ["http://politics.people.com.cn/n1/article.html"]),
+        )
+
     def test_reject_unsupported_domains(self):
         self.assertFalse(_allowed_url("https://example.com/sitemap.xml"))
         self.assertFalse(_allowed_url("file:///etc/passwd"))
@@ -198,6 +211,29 @@ Sitemap: http://www.people.cn/sitemap_index.xml
         )
         self.assertEqual(len(errors), 1)
         self.assertIn(failed_sitemap, errors[0])
+
+    @patch("scraper.sitemap_discovery.fetch_document")
+    def test_reads_people_urlmap_articles_without_fetching_them(self, fetch):
+        index_url = "https://www.people.cn/sitemap_index.xml"
+        article_sitemap = "http://www.people.cn/sitemap/politics_sitemap.xml"
+        article_url = "http://politics.people.com.cn/n1/article.html"
+        robots = f"User-agent: *\nSitemap: {index_url}\n".encode()
+        index = f"<sitemapindex><sitemap><loc>{article_sitemap}</loc></sitemap></sitemapindex>".encode()
+        urlmap = f"""<urlmapIndex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+          <urlmap><loc>{article_url}?utm_source=feed</loc></urlmap>
+          <urlmap><loc>{article_url}</loc></urlmap>
+          <urlmap><loc>https://example.com/article.html</loc></urlmap>
+        </urlmapIndex>""".encode()
+        fetch.side_effect = [(robots, 1.0), (index, 2.0), (urlmap, 3.0)]
+
+        article_urls, errors = read_sitemap_urls(object())
+
+        self.assertEqual(
+            article_urls,
+            {article_url: (f"{article_url}?utm_source=feed", article_sitemap)},
+        )
+        self.assertEqual(errors, [])
+        self.assertEqual(fetch.call_count, 3)
 
     @patch("scraper.sitemap_discovery.read_sitemap_urls")
     @patch("scraper.sitemap_discovery.SupabaseRest")
